@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="uk" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${topic.id == null ? 'Нова тема' : 'Редагування теми'}">Форма теми</title>
+    <style>
+        :root {
+            --bg: #f3f5f9;
+            --card: #ffffff;
+            --primary: #2563eb;
+            --primary-hover: #1d4ed8;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #e2e8f0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .form-card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 28px;
+            width: 100%;
+            max-width: 480px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+        }
+        h2 {
+            margin: 0 0 20px 0;
+            font-size: 22px;
+        }
+        label {
+            display: block;
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+        input[type="text"], textarea {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-family: inherit;
+            font-size: 14px;
+            margin-bottom: 16px;
+        }
+        input[type="text"]:focus, textarea:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 6px;
+        }
+        .btn {
+            padding: 9px 18px;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            text-decoration: none;
+            border: none;
+        }
+        .btn-primary { background: var(--primary); color: #fff; }
+        .btn-primary:hover { background: var(--primary-hover); }
+        .btn-cancel { background: #f1f5f9; color: var(--text); }
+        .btn-cancel:hover { background: #e2e8f0; }
+    </style>
+</head>
+<body>
+
+<div class="form-card">
+    <h2 th:text="${topic.id == null ? 'Створити нову тему' : 'Редагувати тему'}">Тема</h2>
+
+    <form th:action="@{/topic/save}" th:object="${topic}" method="post">
+        <input type="hidden" th:field="*{id}"/>
+
+        <label for="title">Назва теми</label>
+        <input type="text" id="title" th:field="*{title}" placeholder="Введіть заголовок..." required/>
+
+        <label for="content">Опис теми (необов'язково)</label>
+        <textarea id="content" rows="4" th:field="*{content}" placeholder="Короткий опис обговорення..."></textarea>
+
+        <div class="btn-row">
+            <button type="submit" class="btn btn-primary">Зберегти</button>
+            <a th:href="@{/}" class="btn btn-cancel">Скасувати</a>
+        </div>
+    </form>
+</div>
+
+</body>
+</html>
