@@ -228,4 +228,15 @@ public class TopicRestController {
     ) {
         return ResponseEntity.ok(postService.getByAuthor(author));
     }
+    @Operation(
+            summary = "Отримати теми, у яких є хоча б один допис (@NamedQuery)",
+            description = "Виконує іменований JPQL-запит Topic.findTopicsWithPostsNamed через Spring Data CrudRepository."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Список тем із дописами успішно отримано")
+    })
+    @GetMapping("/with-posts")
+    public ResponseEntity<List<Topic>> getTopicsWithPosts() {
+        return ResponseEntity.ok(topicService.getTopicsWithPosts());
+    }
 }

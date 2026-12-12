@@ -2,9 +2,11 @@ package com.example.forum.service;
 
 import com.example.forum.exception.ResourceNotFoundException;
 import com.example.forum.model.Post;
+import com.example.forum.model.Topic;
 import com.example.forum.repository.PostRepository;
 import com.example.forum.repository.TopicRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -21,29 +23,29 @@ public class PostService {
     }
 
     public List<Post> getByTopicId(Long topicId) {
-        if (topicRepository.findById(topicId).isEmpty()) {
+        if (!topicRepository.existsById(topicId)) {
             throw new ResourceNotFoundException("Тему з ID " + topicId + " не знайдено");
         }
-        return postRepository.findByTopicId(topicId);
+        return postRepository.findPostsByTopicIdJpql(topicId);
+    }
+
+    public List<Post> findByTopicId(Long topicId) {
+        return getByTopicId(topicId);
     }
 
     public List<Post> getByAuthor(String author) {
-        return postRepository.findByAuthorIgnoreCase(author);
+        return postRepository.findByAuthorNamed(author);
     }
 
+    @Transactional
     public Post addPost(Long topicId, String author, String message) {
-        if (topicRepository.findById(topicId).isEmpty()) {
-            throw new ResourceNotFoundException("Тему з ID " + topicId + " не знайдено");
-        }
+        Topic topic = topicRepository.findById(topicId)
+                .orElseThrow(() -> new ResourceNotFoundException("Тему з ID " + topicId + " не знайдено"));
         Post post = new Post();
-        post.setTopicId(topicId);
+        post.setTopic(topic);
         post.setAuthor(author);
         post.setMessage(message);
         post.setCreatedAt(LocalDateTime.now());
-        postRepository.create(post);
-        return post;
-    }
-    public List<Post> findByTopicId(Long topicId) {
-        return getByTopicId(topicId);
+        return postRepository.save(post);
     }
 }

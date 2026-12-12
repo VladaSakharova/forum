@@ -24,32 +24,35 @@ public class TopicService {
     private final PostRepository postRepository;
     private final ForumSettings settings;
 
-    public TopicService(
-            TopicRepository topicRepository,
-            PostRepository postRepository,
-            ForumSettings settings
-    ) {
+    public TopicService(TopicRepository topicRepository, PostRepository postRepository, ForumSettings settings) {
         this.topicRepository = topicRepository;
         this.postRepository = postRepository;
         this.settings = settings;
     }
 
     public List<Topic> getAll() {
-        return topicRepository.findAll();
+        return topicRepository.findAllByOrderByIdAsc();
     }
 
     public PageResponse<Topic> getAllPaged(String search, int page, int size) {
         if (page < 0 || size <= 0) {
             throw new IllegalArgumentException("Номер сторінки має бути >= 0, а розмір > 0");
         }
-        int offset = page * size;
-        List<Topic> content = topicRepository.findAllPaged(search, size, offset);
-        long totalElements = topicRepository.countAll(search);
-        return new PageResponse<>(content, page, size, totalElements);
+        List<Topic> filtered = (search == null || search.isBlank())
+                ? topicRepository.findAllByOrderByIdAsc()
+                : topicRepository.searchByKeywordJpql(search.trim());
+
+        long totalElements = filtered.size();
+        int totalPages = (int) Math.ceil((double) totalElements / size);
+        int fromIndex = Math.min(page * size, filtered.size());
+        int toIndex = Math.min(fromIndex + size, filtered.size());
+        List<Topic> content = filtered.subList(fromIndex, toIndex);
+
+        return new PageResponse<>(content, page, size, totalElements, totalPages);
     }
 
-    public Optional<Topic> findById(Long id) {
-        return topicRepository.findById(id);
+    public PageResponse<Topic> findFilteredAndPaged(String search, int page, int size) {
+        return getAllPaged(search, page, size);
     }
 
     public Topic getByIdOrThrow(Long id) {
@@ -57,8 +60,16 @@ public class TopicService {
                 .orElseThrow(() -> new ResourceNotFoundException("Тему з ID " + id + " не знайдено"));
     }
 
+    public Optional<Topic> findById(Long id) {
+        return topicRepository.findById(id);
+    }
+
     public List<Topic> searchByTitle(String keyword) {
-        return topicRepository.findByTitleContainingIgnoreCase(keyword);
+        return topicRepository.findByTitleContainingIgnoreCaseOrderByIdAsc(keyword);
+    }
+
+    public List<Topic> getTopicsWithPosts() {
+        return topicRepository.findTopicsWithPostsNamed();
     }
 
     @Transactional
@@ -67,53 +78,43 @@ public class TopicService {
         topic.setTitle(title);
         topic.setContent(content);
         topic.setCreatedAt(LocalDateTime.now());
-        Long generatedId = topicRepository.create(topic);
-        if (topic.getId() == null && generatedId != null) {
-            topic.setId(generatedId);
-        }
-        return topic;
+        return topicRepository.save(topic);
     }
 
+    @Transactional
+    public Topic createTopic(String title, String content) {
+        return create(title, content);
+    }
+
+    @Transactional
+    public Topic save(Topic topic) {
+        return topicRepository.save(topic);
+    }
+
+    /**
+     * Транзакційне створення теми разом зі стартовим дописом у зв'язку @OneToMany / @ManyToOne.
+     * При simulateError = true генерується виняток після збереження теми, що викликає ROLLBACK.
+     */
     @Transactional
     public Topic createTopicWithInitialPost(TopicWithPostRequestDto dto, boolean simulateError) {
         Topic topic = new Topic();
         topic.setTitle(dto.getTitle());
         topic.setContent(dto.getContent());
         topic.setCreatedAt(LocalDateTime.now());
-
-        Long generatedTopicId = topicRepository.create(topic);
-        if (topic.getId() == null && generatedTopicId != null) {
-            topic.setId(generatedTopicId);
-        }
+        Topic savedTopic = topicRepository.save(topic);
 
         if (simulateError) {
-            throw new IllegalArgumentException("Імітація помилки після вставки теми: транзакція відкочена!");
+            throw new IllegalArgumentException("Імітація помилки після збереження теми: транзакція відкочена!");
         }
 
         Post post = new Post();
-        post.setTopicId(topic.getId());
+        post.setTopic(savedTopic);
         post.setAuthor(dto.getAuthor());
         post.setMessage(dto.getInitialMessage());
         post.setCreatedAt(LocalDateTime.now());
-        postRepository.create(post);
+        postRepository.save(post);
 
-        return topic;
-    }
-
-    @Transactional
-    public Topic save(Topic topic) {
-        if (topic.getId() == null) {
-            if (topic.getCreatedAt() == null) {
-                topic.setCreatedAt(LocalDateTime.now());
-            }
-            Long generatedId = topicRepository.create(topic);
-            if (topic.getId() == null && generatedId != null) {
-                topic.setId(generatedId);
-            }
-        } else {
-            topicRepository.update(topic);
-        }
-        return topic;
+        return savedTopic;
     }
 
     @Transactional
@@ -121,8 +122,12 @@ public class TopicService {
         Topic existing = getByIdOrThrow(id);
         existing.setTitle(title);
         existing.setContent(content);
-        topicRepository.update(existing);
-        return existing;
+        return topicRepository.save(existing);
+    }
+
+    @Transactional
+    public Topic updateTopic(Long id, String title, String content) {
+        return updateFull(id, title, content);
     }
 
     @Transactional
@@ -137,52 +142,44 @@ public class TopicService {
         if (patchDto.getContent() != null) {
             existing.setContent(patchDto.getContent());
         }
-        topicRepository.update(existing);
-        return existing;
+        return topicRepository.save(existing);
     }
 
     @Transactional
     public Topic patchJson(Long id, List<JsonPatchOperationDto> operations) {
         Topic existing = getByIdOrThrow(id);
         for (JsonPatchOperationDto operation : operations) {
-            if (operation.getOp() == null) {
-                throw new IllegalArgumentException("Операція JSON Patch не може бути порожньою");
-            }
             String op = operation.getOp().toLowerCase();
             String path = operation.getPath();
 
-            switch (op) {
-                case "replace" -> {
-                    if ("/title".equals(path)) {
-                        if (operation.getValue() == null || operation.getValue().isBlank()) {
-                            throw new IllegalArgumentException("Назва теми не може бути порожньою");
-                        }
-                        existing.setTitle(operation.getValue());
-                    } else if ("/content".equals(path)) {
-                        existing.setContent(operation.getValue());
-                    } else {
-                        throw new IllegalArgumentException("Невідомий шлях поля: " + path);
+            if ("replace".equals(op)) {
+                if ("/title".equals(path)) {
+                    if (operation.getValue() == null || operation.getValue().isBlank()) {
+                        throw new IllegalArgumentException("Назва теми не може бути порожньою");
                     }
+                    existing.setTitle(operation.getValue());
+                } else if ("/content".equals(path)) {
+                    existing.setContent(operation.getValue());
+                } else {
+                    throw new IllegalArgumentException("Невідомий шлях поля: " + path);
                 }
-                case "remove" -> {
-                    if ("/content".equals(path)) {
-                        existing.setContent(null);
-                    } else {
-                        throw new IllegalArgumentException("Поле " + path + " не можна видалити");
-                    }
+            } else if ("remove".equals(op)) {
+                if ("/content".equals(path)) {
+                    existing.setContent(null);
+                } else {
+                    throw new IllegalArgumentException("Поле " + path + " не можна видалити");
                 }
-                default -> throw new IllegalArgumentException("Непідтримувана операція JSON Patch: " + op);
+            } else {
+                throw new IllegalArgumentException("Непідтримувана операція JSON Patch: " + op);
             }
         }
-        topicRepository.update(existing);
-        return existing;
+        return topicRepository.save(existing);
     }
 
     @Transactional
     public void deleteById(Long id) {
-        getByIdOrThrow(id);
-        postRepository.deleteByTopicId(id);
-        topicRepository.deleteById(id);
+        Topic existing = getByIdOrThrow(id);
+        topicRepository.delete(existing);
     }
 
     public String getForumTitle() {
@@ -190,12 +187,6 @@ public class TopicService {
     }
 
     public List<String> getBeansDemo() {
-        return List.of(
-                "JdbcTemplateTopicRepository",
-                "JdbcClientPostRepository",
-                "TopicService",
-                "PostService"
-        );
+        return List.of("TopicRepository (Spring Data CrudRepository)", "PostRepository (Spring Data CrudRepository)", "TopicService", "PostService");
     }
 }
-
