@@ -1,25 +1,36 @@
 package com.example.forum.model;
 
+import java.time.LocalDateTime;
+
 public class Post {
     private Long id;
     private Long topicId;
-    private String content;
     private String author;
+    private String message;
+    private LocalDateTime createdAt;
 
     public Post() {}
-    public Post(Long id, Long topicId, String content, String author) {
+
+    public Post(Long id, Long topicId, String author, String message) {
         this.id = id;
         this.topicId = topicId;
-        this.content = content;
         this.author = author;
+        this.message = message;
+        this.createdAt = LocalDateTime.now();
     }
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
+
     public Long getTopicId() { return topicId; }
     public void setTopicId(Long topicId) { this.topicId = topicId; }
-    public String getContent() { return content; }
-    public void setContent(String content) { this.content = content; }
+
     public String getAuthor() { return author; }
     public void setAuthor(String author) { this.author = author; }
+
+    public String getMessage() { return message; }
+    public void setMessage(String message) { this.message = message; }
+
+    public LocalDateTime getCreatedAt() { return createdAt; }
+    public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
 }

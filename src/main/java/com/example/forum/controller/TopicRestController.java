@@ -5,6 +5,7 @@ import com.example.forum.dto.PageResponse;
 import com.example.forum.dto.PostRequestDto;
 import com.example.forum.dto.TopicPatchDto;
 import com.example.forum.dto.TopicRequestDto;
+import com.example.forum.dto.TopicWithPostRequestDto;
 import com.example.forum.model.Post;
 import com.example.forum.model.Topic;
 import com.example.forum.service.PostService;
@@ -15,7 +16,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -39,7 +39,6 @@ public class TopicRestController {
     private final TopicService topicService;
     private final PostService postService;
 
-    @Autowired
     public TopicRestController(TopicService topicService, PostService postService) {
         this.topicService = topicService;
         this.postService = postService;
@@ -61,7 +60,7 @@ public class TopicRestController {
             @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "Кількість елементів на сторінці", example = "5")
             @RequestParam(defaultValue = "5") int size) {
-        return ResponseEntity.ok(topicService.findFilteredAndPaged(search, page, size));
+        return ResponseEntity.ok(topicService.getAllPaged(search, page, size));
     }
 
     @Operation(
@@ -89,7 +88,7 @@ public class TopicRestController {
     })
     @PostMapping
     public ResponseEntity<Topic> createTopic(@Valid @RequestBody TopicRequestDto requestDto) {
-        Topic created = topicService.createTopic(requestDto);
+        Topic created = topicService.create(requestDto.getTitle(), requestDto.getContent());
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
@@ -107,7 +106,7 @@ public class TopicRestController {
             @Parameter(description = "ID теми для оновлення", example = "1")
             @PathVariable Long id,
             @Valid @RequestBody TopicRequestDto requestDto) {
-        return ResponseEntity.ok(topicService.updateTopic(id, requestDto));
+        return ResponseEntity.ok(topicService.updateFull(id, requestDto.getTitle(), requestDto.getContent()));
     }
 
     @Operation(
@@ -195,5 +194,38 @@ public class TopicRestController {
         List<Post> posts = postService.findByTopicId(id);
         Post created = posts.get(posts.size() - 1);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @Operation(
+            summary = "Транзакційно створити тему зі стартовим дописом",
+            description = "Створює тему (через JdbcTemplate) та перший допис (через JdbcClient) у межах однієї транзакції (@Transactional). Якщо simulateError=true, транзакція відкочується."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Тему та стартовий допис успішно створено"),
+            @ApiResponse(responseCode = "400", description = "Помилка валідації або відкіт транзакції через simulateError=true")
+    })
+    @PostMapping("/with-post")
+    public ResponseEntity<Topic> createTopicWithPost(
+            @Valid @RequestBody TopicWithPostRequestDto dto,
+            @Parameter(description = "Прапорець імітації помилки для перевірки rollback транзакції")
+            @RequestParam(defaultValue = "false") boolean simulateError
+    ) {
+        Topic created = topicService.createTopicWithInitialPost(dto, simulateError);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @Operation(
+            summary = "Знайти всі дописи за ім'ям автора",
+            description = "Виконує пошук дописів у PostgreSQL за критерієм автора без урахування регістру за допомогою JdbcClient."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Список дописів знайденого автора успішно отримано")
+    })
+    @GetMapping("/posts/by-author")
+    public ResponseEntity<List<Post>> getPostsByAuthor(
+            @Parameter(description = "Ім'я автора допису", example = "Влада")
+            @RequestParam String author
+    ) {
+        return ResponseEntity.ok(postService.getByAuthor(author));
     }
 }

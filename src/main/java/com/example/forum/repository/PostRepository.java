@@ -1,32 +1,17 @@
 package com.example.forum.repository;
 
 import com.example.forum.model.Post;
-import org.springframework.stereotype.Repository;
-import java.util.*;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.List;
+import java.util.Optional;
 
-@Repository
-public class PostRepository {
-    private final List<Post> storage = new ArrayList<>();
-    private final AtomicLong idSeq = new AtomicLong(1);
+public interface PostRepository {
+    Long create(Post post);
+    Optional<Post> findById(Long id);
+    List<Post> findAll();
+    boolean update(Post post);
+    boolean deleteById(Long id);
 
-    public PostRepository() {
-        save(new Post(null, 1L, "Ін'єкція через конструктор", "Студент"));
-    }
-
-    public List<Post> findByTopicId(Long topicId) {
-        return storage.stream()
-                .filter(p -> Objects.equals(p.getTopicId(), topicId))
-                .toList();
-    }
-
-    public void save(Post post) {
-        if (post.getId() == null) post.setId(idSeq.getAndIncrement());
-        storage.add(post);
-    }
-
-    public void deleteByTopicId(Long topicId) {
-
-        storage.removeIf(p -> Objects.equals(p.getTopicId(), topicId));
-    }
+    List<Post> findByTopicId(Long topicId);
+    List<Post> findByAuthorIgnoreCase(String author);
+    int deleteByTopicId(Long topicId);
 }
